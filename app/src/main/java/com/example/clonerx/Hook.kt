@@ -2,6 +2,7 @@ package com.example.clonerx
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.res.Resources
@@ -13,8 +14,10 @@ const val EXTRA_PKG = "clonerx.pkg"
 const val EXTRA_CLS = "clonerx.cls"
 
 object Hook {
-    /** UI par dikhane ke liye: hook chala ya nahi (Android 16 par debugging ke kaam aata hai). */
+    /** UI par dikhane ke liye: hook chala ya nahi. */
     var status = "not installed"
+    /** Reflection ya guest Application mein jo cheez fail hui, uska record. */
+    var warnings = ""
 
     fun install() {
         status = try {
@@ -30,14 +33,22 @@ object Hook {
     }
 }
 
-/** Guest ko apna Resources/ClassLoader dene wala context. */
-class GuestContext(base: android.content.Context, private val res: Resources, private val cl: ClassLoader) :
-    ContextWrapper(base) {
+/** Guest ko apna Resources/ClassLoader/Application dene wala context. */
+class GuestContext(
+    base: Context,
+    private val res: Resources,
+    private val cl: ClassLoader,
+    private val activityBase: Boolean
+) : ContextWrapper(base) {
+    var app: Context? = null
+
     override fun getResources() = res
     override fun getAssets() = res.assets
     override fun getClassLoader() = cl
-    // Host app ki theme guest ke theme mein na ghule (resource ids alag hote hain)
-    override fun getTheme(): Resources.Theme? = null
+    override fun getApplicationContext(): Context = app ?: super.getApplicationContext()
+
+    // Activity ke liye: host ki theme guest ki theme mein na ghule (resource ids alag hote hain)
+    override fun getTheme(): Resources.Theme? = if (activityBase) null else super.getTheme()
 }
 
 class GuestInstrumentation(private val base: Instrumentation) : Instrumentation() {
@@ -53,26 +64,39 @@ class GuestInstrumentation(private val base: Instrumentation) : Instrumentation(
         return base.newActivity(cl, className, intent)
     }
 
-    // Step 2: onCreate se pehle guest ke resources + theme laga do
+    // Step 2: onCreate se pehle guest ke resources + theme + Application laga do
     override fun callActivityOnCreate(a: Activity, b: Bundle?) { prepare(a); super.callActivityOnCreate(a, b) }
     override fun callActivityOnCreate(a: Activity, b: Bundle?, c: PersistableBundle?) {
         prepare(a); super.callActivityOnCreate(a, b, c)
+    }
+
+    private fun reflectSet(c: Class<*>, name: String, target: Any, v: Any?) {
+        try {
+            c.getDeclaredField(name).apply { isAccessible = true }.set(target, v)
+        } catch (e: Throwable) {
+            Hook.warnings += "$name(${e.javaClass.simpleName}) "
+        }
     }
 
     private fun prepare(a: Activity) {
         val pkg = a.intent.getStringExtra(EXTRA_PKG) ?: return
         val cls = a.intent.getStringExtra(EXTRA_CLS)
         val g = GuestManager.get(pkg)
-        val f = ContextWrapper::class.java.getDeclaredField("mBase").apply { isAccessible = true }
-        f.set(a, GuestContext(a.baseContext, g.resources, g.loader))
+
+        g.ensureApplication(a)
+
+        val ctx = GuestContext(a.baseContext, g.resources, g.loader, true)
+        ctx.app = g.application
+        reflectSet(ContextWrapper::class.java, "mBase", a, ctx)
+
         // ActivityThread ne onCreate se pehle setTheme() chala diya, isliye host ke Resources/Theme
         // cache ho chuke hain. Unhe guest ke Resources se badalna zaroori hai.
         val cw = android.view.ContextThemeWrapper::class.java
-        fun set(name: String, v: Any?) =
-            cw.getDeclaredField(name).apply { isAccessible = true }.set(a, v)
-        set("mResources", g.resources)
-        set("mTheme", null)
-        set("mThemeResource", 0)
+        reflectSet(cw, "mResources", a, g.resources)
+        reflectSet(cw, "mTheme", a, null)
+        reflectSet(cw, "mThemeResource", a, 0)
+        g.application?.let { reflectSet(Activity::class.java, "mApplication", a, it) }
+
         a.setTheme(g.themeFor(cls))
     }
 }

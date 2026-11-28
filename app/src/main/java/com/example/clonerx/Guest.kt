@@ -1,6 +1,8 @@
 package com.example.clonerx
 
+import android.app.Application
 import android.content.Context
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.res.Resources
 import dalvik.system.DexClassLoader
@@ -8,14 +10,36 @@ import java.io.File
 
 class Guest(
     val pkg: String,
-    val info: android.content.pm.PackageInfo,
+    val info: PackageInfo,
     val loader: DexClassLoader,
     val resources: Resources,
     val launcherClass: String?
 ) {
+    var application: Application? = null
+
     fun themeFor(cls: String?): Int {
         val t = info.activities?.firstOrNull { it.name == cls }?.theme ?: 0
         return if (t != 0) t else info.applicationInfo.theme
+    }
+
+    /** Clone ka apna Application object banata hai (apps aksar getApplication()/applicationContext use karte hain). */
+    @Synchronized
+    fun ensureApplication(host: Context): Application? {
+        application?.let { return it }
+        try {
+            val ctx = GuestContext(host.applicationContext, resources, loader, false)
+            val cls = info.applicationInfo.className ?: "android.app.Application"
+            val app = loader.loadClass(cls).getDeclaredConstructor().newInstance() as Application
+            Application::class.java.getDeclaredMethod("attach", Context::class.java)
+                .apply { isAccessible = true }
+                .invoke(app, ctx)
+            ctx.app = app
+            application = app
+            app.onCreate()
+        } catch (e: Throwable) {
+            Hook.warnings += "guestApp(${e.javaClass.simpleName}: ${e.cause?.message ?: e.message}) "
+        }
+        return application
     }
 }
 
