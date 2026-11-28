@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.res.Resources
 import android.os.Bundle
 import android.os.PersistableBundle
@@ -33,19 +34,21 @@ object Hook {
     }
 }
 
-/** Guest ko apna Resources/ClassLoader/Application dene wala context. */
+/** Guest ko apna Resources/ClassLoader/Application/paths dene wala context. */
 class GuestContext(
     base: Context,
-    private val res: Resources,
-    private val cl: ClassLoader,
+    private val g: Guest,
     private val activityBase: Boolean
 ) : ContextWrapper(base) {
     var app: Context? = null
 
-    override fun getResources() = res
-    override fun getAssets() = res.assets
-    override fun getClassLoader() = cl
+    override fun getResources(): Resources = g.resources
+    override fun getAssets() = g.resources.assets
+    override fun getClassLoader(): ClassLoader = g.loader
     override fun getApplicationContext(): Context = app ?: super.getApplicationContext()
+    override fun getApplicationInfo(): ApplicationInfo = g.info.applicationInfo
+    override fun getPackageCodePath(): String = g.apkPath
+    override fun getPackageResourcePath(): String = g.apkPath
 
     // Activity ke liye: host ki theme guest ki theme mein na ghule (resource ids alag hote hain)
     override fun getTheme(): Resources.Theme? = if (activityBase) null else super.getTheme()
@@ -85,7 +88,7 @@ class GuestInstrumentation(private val base: Instrumentation) : Instrumentation(
 
         g.ensureApplication(a)
 
-        val ctx = GuestContext(a.baseContext, g.resources, g.loader, true)
+        val ctx = GuestContext(a.baseContext, g, true)
         ctx.app = g.application
         reflectSet(ContextWrapper::class.java, "mBase", a, ctx)
 
