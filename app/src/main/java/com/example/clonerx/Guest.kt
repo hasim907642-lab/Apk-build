@@ -88,7 +88,7 @@ object GuestManager {
 
         val res = pm.getResourcesForApplication(ai)
         val libPath = listOfNotNull(libDir.path, src.nativeLibraryDir).joinToString(File.pathSeparator)
-        val loader = DexClassLoader(base.path, null, libPath, ctx.classLoader)
+        val loader = GuestClassLoader(base.path, libPath, ctx.classLoader)
         val launcher = pm.getLaunchIntentForPackage(pkg)?.component?.className
 
         return Guest(pkg, info, loader, res, launcher, base.path).also { guests[pkg] = it }
