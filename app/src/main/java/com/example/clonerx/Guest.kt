@@ -94,7 +94,7 @@ object GuestManager {
         return Guest(pkg, info, loader, res, launcher, base.path).also { guests[pkg] = it }
     }
 
-    /** Phone ke pehle supported ABI (jaise arm64-v8a) ki saari lib/*.so files nikalta hai. */
+    /** Phone ke pehle supported ABI (jaise arm64-v8a) ki saari lib ki .so files nikalta hai. */
     private fun extractLibs(apks: List<File>, out: File) {
         for (abi in Build.SUPPORTED_ABIS) {
             val prefix = "lib/$abi/"
