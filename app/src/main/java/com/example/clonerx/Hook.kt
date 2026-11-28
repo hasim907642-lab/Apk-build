@@ -49,6 +49,7 @@ class GuestContext(
     override fun getApplicationInfo(): ApplicationInfo = g.info.applicationInfo
     override fun getPackageCodePath(): String = g.apkPath
     override fun getPackageResourcePath(): String = g.apkPath
+    override fun getPackageName(): String = g.pkg
 
     // Activity ke liye: host ki theme guest ki theme mein na ghule (resource ids alag hote hain)
     override fun getTheme(): Resources.Theme? = if (activityBase) null else super.getTheme()
