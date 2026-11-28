@@ -1,0 +1,61 @@
+package com.example.clonerx
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.os.Bundle
+import android.widget.ArrayAdapter
+import android.widget.ListView
+import android.widget.Toast
+
+class MainActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val pm = packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = pm.queryIntentActivities(launcher, 0)
+            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            .filter { it.first != packageName }
+            .sortedBy { it.second }
+
+        val list = ListView(this)
+        val report = DeviceCheck.run(this)
+        val resultView = android.widget.TextView(this).apply { setPadding(0, 16, 0, 0) }
+        val header = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(32, 32, 32, 32)
+            addView(android.widget.TextView(this@MainActivity).apply { text = report.summary() + "\nHook engine: " + Hook.status })
+            addView(android.widget.Button(this@MainActivity).apply {
+                text = "Play Integrity check"
+                setOnClickListener {
+                    resultView.text = "Check ho raha hai..."
+                    IntegrityCheck.run(this@MainActivity) { msg -> runOnUiThread { resultView.text = msg } }
+                }
+            })
+            addView(resultView)
+        }
+        list.addHeaderView(header, null, false)
+        list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1,
+            apps.map { "${it.second}\n${it.first}" })
+        list.setOnItemClickListener { _, _, i, _ ->
+            val k = i - list.headerViewsCount
+            if (k >= 0) clone(apps[k].first)
+        }
+        setContentView(list)
+        title = "Clone karne ke liye app chuno"
+    }
+
+    private fun clone(pkg: String) {
+        try {
+            val g = GuestManager.install(this, pkg)
+            val cls = g.launcherClass ?: error("Launcher activity nahi mili")
+            startActivity(Intent().apply {
+                component = ComponentName(this@MainActivity, StubActivity::class.java)
+                putExtra(EXTRA_PKG, pkg)
+                putExtra(EXTRA_CLS, cls)
+            })
+        } catch (e: Throwable) {
+            Toast.makeText(this, "Fail: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+}
