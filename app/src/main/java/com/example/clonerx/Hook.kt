@@ -88,6 +88,9 @@ class GuestInstrumentation(private val base: Instrumentation) : Instrumentation(
         val g = GuestManager.get(pkg)
 
         g.ensureApplication(a)
+        if (g.application == null) {
+            throw IllegalStateException("Guest Application nahi bana: " + Hook.warnings)
+        }
 
         val ctx = GuestContext(a.baseContext, g, true)
         ctx.app = g.application

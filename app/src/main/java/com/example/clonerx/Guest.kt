@@ -40,7 +40,9 @@ class Guest(
             application = app
             app.onCreate()
         } catch (e: Throwable) {
-            Hook.warnings += "guestApp(${e.javaClass.simpleName}: ${e.cause?.message ?: e.message}) "
+            val c = if (e is java.lang.reflect.InvocationTargetException) (e.targetException ?: e) else e
+            Hook.warnings += "guestApp(${c.javaClass.name}: ${c.message} at " +
+                c.stackTrace.take(4).joinToString(" < ") + ") "
         }
         return application
     }
