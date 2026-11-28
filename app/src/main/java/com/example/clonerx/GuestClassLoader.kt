@@ -15,7 +15,7 @@ class GuestClassLoader(dex: String, lib: String?, parent: ClassLoader) :
     )
 
     override fun loadClass(name: String, resolve: Boolean): Class<*> {
-        synchronized(getClassLoadingLock(name)) {
+        synchronized(this) {
             findLoadedClass(name)?.let { return it }
             if (system.none { name.startsWith(it) }) {
                 try {
